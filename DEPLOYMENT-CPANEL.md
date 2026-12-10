@@ -20,7 +20,7 @@ Keep the original relative layout. Clone/upload the repository in a directory ou
 ~/NinjaSaga/
   server/
     index.js
-    passenger.js
+    app.js
     package.json
     amf.js
     chardata.js
