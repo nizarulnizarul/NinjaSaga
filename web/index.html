@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a111a">
+  <meta name="description" content="NinjaSaga private browser test launcher.">
+  <title>NinjaSaga — Browser Test</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #080d13;
+      --panel: #101923;
+      --panel-2: #151f2a;
+      --line: rgba(185, 207, 224, .13);
+      --text: #edf3f7;
+      --muted: #94a4b2;
+      --green: #a3e635;
+      --cyan: #62d6d0;
+      --red: #ff746d;
+      --gold: #e6c16f;
+    }
+    * { box-sizing: border-box; }
+    html { min-height: 100%; background: var(--bg); }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--text);
+      font: 15px/1.5 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background:
+        radial-gradient(900px 480px at 82% -5%, rgba(43, 112, 117, .18), transparent 60%),
+        radial-gradient(700px 420px at -8% 18%, rgba(132, 176, 45, .10), transparent 62%),
+        var(--bg);
+    }
+    a { color: var(--cyan); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .shell { width: min(1440px, calc(100% - 40px)); margin: 0 auto; }
+    .topbar {
+      height: 76px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--line);
+    }
+    .brand { display: flex; align-items: center; gap: 13px; min-width: 0; }
+    .mark {
+      width: 42px; height: 42px; border: 1px solid rgba(163,230,53,.4);
+      border-radius: 13px; display: grid; place-items: center;
+      color: var(--green); font-weight: 900; font-size: 18px;
+      background: linear-gradient(145deg, rgba(163,230,53,.14), rgba(98,214,208,.06));
+      box-shadow: 0 0 24px rgba(163,230,53,.08);
+    }
+    .brand-name { font-size: 17px; font-weight: 800; letter-spacing: .12em; white-space: nowrap; }
+    .brand-sub { color: var(--muted); font-size: 11px; letter-spacing: .16em; text-transform: uppercase; }
+    .top-actions { display: flex; align-items: center; gap: 10px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 8px; padding: 7px 11px;
+      border: 1px solid var(--line); border-radius: 999px; color: var(--muted);
+      font-size: 12px; white-space: nowrap;
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 10px currentColor; }
+    .hero { padding: 35px 0 23px; display: flex; justify-content: space-between; gap: 24px; align-items: end; }
+    .eyebrow { color: var(--green); font-size: 11px; font-weight: 800; letter-spacing: .2em; text-transform: uppercase; }
+    h1 { margin: 7px 0 5px; font-size: clamp(28px, 4vw, 42px); line-height: 1.08; letter-spacing: -.04em; }
+    .intro { margin: 0; max-width: 680px; color: var(--muted); }
+    .host-chip { text-align: right; color: var(--muted); font-size: 12px; }
+    .host-chip strong { display: block; color: var(--text); font-size: 13px; font-weight: 650; }
+    .game-card {
+      overflow: hidden; border: 1px solid rgba(183,210,225,.18); border-radius: 19px;
+      background: linear-gradient(180deg, #121c26, #0b1119);
+      box-shadow: 0 22px 70px rgba(0,0,0,.32), 0 0 0 1px rgba(255,255,255,.015) inset;
+    }
+    .game-toolbar {
+      min-height: 56px; padding: 11px 15px; display: flex; justify-content: space-between;
+      align-items: center; gap: 12px; border-bottom: 1px solid var(--line);
+      background: rgba(255,255,255,.018);
+    }
+    .game-label { display: flex; align-items: center; gap: 10px; font-weight: 750; }
+    .game-label small { display: block; color: var(--muted); font-size: 11px; font-weight: 500; }
+    .status { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; }
+    .status .dot { background: var(--gold); }
+    .status.online .dot { background: var(--green); }
+    .status.error .dot { background: var(--red); }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; }
+    button, .button-link {
+      appearance: none; border: 1px solid var(--line); border-radius: 10px;
+      background: var(--panel-2); color: var(--text); padding: 9px 13px;
+      font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+      transition: background .15s ease, border-color .15s ease, transform .15s ease;
+    }
+    button:hover, .button-link:hover { background: #1d2b38; border-color: rgba(98,214,208,.45); text-decoration: none; }
+    button:active { transform: translateY(1px); }
+    button.primary {
+      color: #10170a; border-color: transparent;
+      background: linear-gradient(135deg, #b8f45a, #82d85e);
+    }
+    button.primary:hover { background: linear-gradient(135deg, #c8ff76, #96e975); }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    .viewport {
+      position: relative; width: 100%; aspect-ratio: 4 / 3; min-height: 360px;
+      max-height: min(78vh, 850px); display: grid; place-items: center;
+      overflow: hidden; background:
+        radial-gradient(ellipse at 50% 42%, rgba(36, 69, 76, .18), transparent 54%),
+        #05090e;
+    }
+    #player-container { position: absolute; inset: 0; display: none; }
+    #player-container ruffle-player { display: block; width: 100%; height: 100%; }
+    .launch-panel {
+      position: relative; z-index: 1; width: min(500px, calc(100% - 32px));
+      padding: 34px 28px; text-align: center; border: 1px solid var(--line);
+      border-radius: 18px; background: rgba(13, 22, 31, .94);
+      box-shadow: 0 20px 70px rgba(0,0,0,.35);
+    }
+    .sigil {
+      width: 66px; height: 66px; margin: 0 auto 17px; display: grid; place-items: center;
+      border: 1px solid rgba(163,230,53,.35); border-radius: 19px; color: var(--green);
+      font-size: 26px; font-weight: 900; background: rgba(163,230,53,.07);
+    }
+    .launch-panel h2 { margin: 0 0 8px; font-size: 22px; }
+    .launch-panel p { margin: 0 auto 19px; max-width: 380px; color: var(--muted); font-size: 13px; }
+    .launch-panel .primary { min-width: 180px; padding: 12px 20px; }
+    .hint { color: #758695; font-size: 11px; margin-top: 13px !important; margin-bottom: 0 !important; }
+    .underbar {
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+      padding: 12px 15px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px;
+    }
+    .underbar strong { color: var(--text); font-weight: 650; }
+    .notices { display: grid; grid-template-columns: 1fr 1fr; gap: 13px; padding: 16px 0 40px; }
+    .notice {
+      border: 1px solid var(--line); border-radius: 13px; padding: 15px 16px;
+      background: rgba(16,25,35,.72); color: var(--muted); font-size: 12px;
+    }
+    .notice strong { display: block; color: var(--text); margin-bottom: 4px; font-size: 13px; }
+    .notice.warning { border-color: rgba(230,193,111,.26); }
+    .notice.warning strong { color: var(--gold); }
+    footer { padding: 0 0 25px; color: #687887; font-size: 11px; text-align: center; }
+    .hidden { display: none !important; }
+    @media (max-width: 720px) {
+      .shell { width: min(100% - 20px, 1440px); }
+      .topbar { height: 64px; }
+      .brand-sub, .host-chip { display: none; }
+      .hero { padding: 25px 0 18px; }
+      .hero { display: block; }
+      .game-toolbar { align-items: flex-start; flex-direction: column; }
+      .game-toolbar-right { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; }
+      .viewport { min-height: 290px; aspect-ratio: 4 / 3; max-height: 70vh; }
+      .notices { grid-template-columns: 1fr; }
+      .underbar { align-items: flex-start; flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="mark" aria-hidden="true">忍</div>
+        <div>
+          <div class="brand-name">NINJASAGA</div>
+          <div class="brand-sub">Private browser test</div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <span class="pill"><span class="dot"></span> TEST ENVIRONMENT</span>
+      </div>
+    </header>
+
+    <section class="hero">
+      <div>
+        <div class="eyebrow">The shinobi world awaits</div>
+        <h1>Enter the NinjaSaga world.</h1>
+        <p class="intro">A private browser test build. Launch the Flash client through Ruffle and check how the game behaves on modern browsers.</p>
+      </div>
+      <div class="host-chip">
+        Hosted on
+        <strong>ninja.riekiecdr.my.id</strong>
+      </div>
+    </section>
+
+    <main>
+      <section class="game-card" aria-label="NinjaSaga game player">
+        <div class="game-toolbar">
+          <div class="game-label">
+            <span aria-hidden="true">⚔</span>
+            <div>NinjaSaga Client<small id="player-status">Player is not loaded yet</small></div>
+          </div>
+          <div class="game-toolbar-right">
+            <span class="status" id="server-status"><span class="dot"></span><span>Checking server…</span></span>
+            <div class="controls">
+              <button id="reload-button" type="button" class="hidden" disabled>Reload</button>
+              <button id="fullscreen-button" type="button" class="hidden" disabled>Fullscreen</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="viewport" id="viewport">
+          <div id="player-container" aria-label="Ruffle game stage"></div>
+          <div class="launch-panel" id="launch-panel">
+            <div class="sigil" aria-hidden="true">忍</div>
+            <h2>Ready when you are.</h2>
+            <p>Start the game client. The first load may take a little longer while the Flash emulator initializes.</p>
+            <button id="launch-button" class="primary" type="button">Launch NinjaSaga</button>
+            <p class="hint">Best tested on desktop with a keyboard and a modern browser.</p>
+          </div>
+        </div>
+
+        <div class="underbar">
+          <span>Game client: <strong>ninja_saga.swf</strong></span>
+          <a href="/ninja_saga.swf?fb_uid=1%26fb_name=Player%26time=0&amp;nocache=1" download>Download SWF</a>
+        </div>
+      </section>
+
+      <section class="notices" aria-label="Test information">
+        <div class="notice warning">
+          <strong>Compatibility test</strong>
+          Ruffle supports ActionScript 3, but it is still under active development. Flash Remoting / AMF3 differences may prevent some login or game-service calls from working. This launcher does not modify the SWF's built-in server addresses.
+          <a href="https://github.com/ruffle-rs/ruffle/issues/24697" target="_blank" rel="noopener noreferrer">Read the AMF3 remoting issue</a>.
+        </div>
+        <div class="notice">
+          <strong>Private test only</strong>
+          The current game server uses shared character/session data. Test with one player at a time and do not share this address publicly until per-player authentication and data isolation are implemented.
+        </div>
+      </section>
+    </main>
+
+    <footer>Unofficial private test launcher · Flash emulation powered by <a href="https://ruffle.rs/" target="_blank" rel="noopener noreferrer">Ruffle</a></footer>
+  </div>
+
+  <script>
+    window.RufflePlayer = window.RufflePlayer || {};
+    window.RufflePlayer.config = {
+      autoplay: "auto",
+      unmuteOverlay: "visible",
+      backgroundColor: "#05090e",
+      letterbox: "on",
+      warnOnUnsupportedContent: true,
+      contextMenu: "on",
+      showSwfDownload: false,
+      logLevel: "warn",
+      quality: "high",
+      scale: "showAll",
+      allowNetworking: "all",
+      allowFullscreen: true
+    };
+  </script>
+  <script src="https://unpkg.com/@ruffle-rs/ruffle@0.8.0"></script>
+  <script>
+    (() => {
+      const launchButton = document.getElementById("launch-button");
+      const reloadButton = document.getElementById("reload-button");
+      const fullscreenButton = document.getElementById("fullscreen-button");
+      const playerContainer = document.getElementById("player-container");
+      const launchPanel = document.getElementById("launch-panel");
+      const playerStatus = document.getElementById("player-status");
+      const serverStatus = document.getElementById("server-status");
+      let player = null;
+      let loading = false;
+
+      function setPlayerStatus(message) {
+        playerStatus.textContent = message;
+      }
+
+      function setServerStatus(kind, message) {
+        serverStatus.className = "status" + (kind ? " " + kind : "");
+        serverStatus.innerHTML = '<span class="dot"></span><span></span>';
+        serverStatus.lastElementChild.textContent = message;
+      }
+
+      async function checkServer() {
+        try {
+          const response = await fetch("/healthz", { cache: "no-store" });
+          if (!response.ok) throw new Error("HTTP " + response.status);
+          const data = await response.json();
+          if (data.status !== "ok") throw new Error("Unexpected health response");
+          setServerStatus("online", data.assetsReady ? "Node server online · SWF found" : "Node server online · SWF missing");
+        } catch (error) {
+          setServerStatus("error", "Server check failed");
+          console.error("NinjaSaga health check:", error);
+        }
+      }
+
+      function buildGameUrl() {
+        return "/ninja_saga.swf?fb_uid=1%26fb_name=Player%26time=0&nocache=" + Date.now();
+      }
+
+      async function loadGame() {
+        if (loading) return;
+        loading = true;
+        launchButton.disabled = true;
+        launchButton.textContent = "Starting…";
+        setPlayerStatus("Initializing Ruffle…");
+
+        try {
+          if (!window.RufflePlayer || typeof window.RufflePlayer.newest !== "function") {
+            throw new Error("Ruffle did not load. Check the network connection or content blocker.");
+          }
+
+          if (!player) {
+            const ruffle = window.RufflePlayer.newest();
+            player = ruffle.createPlayer();
+            player.id = "ninja-saga-player";
+            player.style.width = "100%";
+            player.style.height = "100%";
+            player.style.display = "block";
+            player.ruffle().config = {
+              autoplay: "auto",
+              unmuteOverlay: "visible",
+              backgroundColor: "#05090e",
+              letterbox: "on",
+              warnOnUnsupportedContent: true,
+              allowNetworking: "all",
+              allowFullscreen: true,
+              quality: "high",
+              scale: "showAll"
+            };
+            player.addEventListener("loadedmetadata", () => {
+              const metadata = player.ruffle().metadata;
+              if (metadata && metadata.isActionScript3) {
+                setPlayerStatus("SWF loaded · ActionScript 3 detected");
+              } else {
+                setPlayerStatus("SWF metadata loaded");
+              }
+            });
+            playerContainer.replaceChildren(player);
+            playerContainer.style.display = "block";
+            launchPanel.classList.add("hidden");
+            reloadButton.classList.remove("hidden");
+            fullscreenButton.classList.remove("hidden");
+            reloadButton.disabled = false;
+            fullscreenButton.disabled = false;
+          }
+
+          await player.ruffle().load(buildGameUrl());
+          setPlayerStatus("SWF load requested · checking game compatibility");
+          launchButton.classList.add("hidden");
+        } catch (error) {
+          console.error("NinjaSaga launch error:", error);
+          setPlayerStatus("Could not start the player");
+          launchPanel.classList.remove("hidden");
+          playerContainer.style.display = player ? "block" : "none";
+          launchButton.disabled = false;
+          launchButton.textContent = "Try Again";
+          const message = error && error.message ? error.message : String(error);
+          launchPanel.querySelector("p").textContent = message;
+        } finally {
+          loading = false;
+        }
+      }
+
+      launchButton.addEventListener("click", loadGame);
+      reloadButton.addEventListener("click", async () => {
+        if (!player || loading) return;
+        loading = true;
+        reloadButton.disabled = true;
+        setPlayerStatus("Reloading game…");
+        try {
+          await player.ruffle().load(buildGameUrl());
+          setPlayerStatus("Game reloaded");
+        } catch (error) {
+          setPlayerStatus("Reload failed");
+          console.error("NinjaSaga reload error:", error);
+        } finally {
+          loading = false;
+          reloadButton.disabled = false;
+        }
+      });
+      fullscreenButton.addEventListener("click", async () => {
+        if (!player) return;
+        try {
+          if (document.fullscreenElement) await document.exitFullscreen();
+          else await player.requestFullscreen();
+        } catch (error) {
+          console.error("Fullscreen error:", error);
+          setPlayerStatus("Fullscreen is not available in this browser");
+        }
+      });
+
+      checkServer();
+    })();
+  </script>
+</body>
+</html>

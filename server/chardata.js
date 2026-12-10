@@ -9,7 +9,9 @@
 const fs = require('fs');
 const path = require('path');
 
-const DB  = path.join(__dirname, 'characters.json');
+const DATA_DIR = path.resolve(process.env.NINJASAGA_DATA_DIR || __dirname);
+fs.mkdirSync(DATA_DIR, { recursive: true });
+const DB  = path.join(DATA_DIR, 'characters.json');
 const TMP = DB + '.tmp';
 const BAK = DB + '.bak';
 

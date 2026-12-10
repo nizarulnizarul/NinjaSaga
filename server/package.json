@@ -1,0 +1,13 @@
+{
+  "name": "ninja-saga-private-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Private Ninja Saga test server",
+  "main": "app.js",
+  "scripts": {
+    "start": "node app.js"
+  },
+  "engines": {
+    "node": "24.x"
+  }
+}

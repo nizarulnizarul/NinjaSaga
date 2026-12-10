@@ -33,6 +33,10 @@ diverifikasi ulang.
 14. [Pemecahan masalah](#pemecahan-masalah)
 15. [Catatan pengembangan](#catatan-pengembangan)
 
+Untuk deployment di shared hosting GRIV dengan Node.js 22 / Passenger, lihat
+[DEPLOYMENT-CPANEL.md](DEPLOYMENT-CPANEL.md). Panduan staging untuk VPS/container ada di
+[DEPLOYMENT.md](DEPLOYMENT.md).
+
 ---
 
 ## Cara kerjanya

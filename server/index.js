@@ -18,8 +18,12 @@ const chars = require('./chardata');
 const { cloneFrom } = require('./assetclone');
 const HARGA = require('./harga');   // id -> [gold, crystal]
 
-const PORT = 8080;
-const LOG = path.join(__dirname, 'amf-log.txt');
+const PORT = Number(process.env.PORT || 8080);
+const HOST = process.env.HOST || '127.0.0.1';
+const DATA_DIR = path.resolve(process.env.NINJASAGA_DATA_DIR || __dirname);
+const MAX_AMF_BODY_BYTES = Number(process.env.MAX_AMF_BODY_BYTES || 8 * 1024 * 1024);
+fs.mkdirSync(DATA_DIR, { recursive: true });
+const LOG = path.join(DATA_DIR, 'amf-log.txt');
 
 // Salt dari slot ClientLibrary._s
 const SALT = 'Vmn34aAciYK00Hen26nT01';
@@ -2782,7 +2786,7 @@ function dispatch(target, args) {
 const missing = new Set();
 
 // Folder aset. Server ada di C:\ninjasaga\server, web di C:\ninjasaga\web
-const WEB_ROOT = path.resolve(__dirname, '..', 'web');
+const WEB_ROOT = path.resolve(process.env.NINJASAGA_WEB_ROOT || path.resolve(__dirname, '..', 'web'));
 
 const MIME = {
   '.swf': 'application/x-shockwave-flash',
@@ -2819,12 +2823,17 @@ const TANPA_CACHE = {
 };
 
 function serveStatic(req, res) {
-  const urlPath = decodeURIComponent(req.url.split('?')[0]);
+  const requestedPath = decodeURIComponent(req.url.split('?')[0]);
+  const urlPath = requestedPath === '/' ? '/index.html' : requestedPath;
   const safe = path.normalize(urlPath).replace(/^([/\\])+/, '');
-  const full = path.join(WEB_ROOT, safe);
+  const full = path.resolve(WEB_ROOT, safe);
+  const relative = path.relative(WEB_ROOT, full);
 
-  // jangan biarkan keluar dari WEB_ROOT
-  if (!full.startsWith(WEB_ROOT)) { res.writeHead(403); return res.end(); }
+  // Jangan izinkan path traversal, termasuk sibling yang hanya berbagi prefix.
+  if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) {
+    res.writeHead(403);
+    return res.end();
+  }
 
   if (fs.existsSync(full) && fs.statSync(full).isFile()) {
     const data = fs.readFileSync(full);
@@ -2996,6 +3005,18 @@ function catatHttp(req, res) {
 }
 
 const server = http.createServer((req, res) => {
+  // Liveness endpoint for a reverse proxy or hosting platform.
+  if (req.method === 'GET' && String(req.url || '').split('?')[0] === '/healthz') {
+    const assetsReady = fs.existsSync(path.join(WEB_ROOT, 'ninja_saga.swf'));
+    const body = JSON.stringify({ status: 'ok', assetsReady });
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'Content-Length': Buffer.byteLength(body),
+    });
+    return res.end(body);
+  }
+
   if (req.method !== 'POST') {
     // Dibungkus: satu URL aneh (mis. %-escape rusak yang membuat
     // decodeURIComponent melempar) dulu cukup untuk MEMATIKAN proses Node,
@@ -3012,9 +3033,28 @@ const server = http.createServer((req, res) => {
       return;
     }
   }
+  const declaredLength = Number(req.headers['content-length'] || 0);
+  if (declaredLength > MAX_AMF_BODY_BYTES) {
+    res.writeHead(413, { 'Content-Type': 'text/plain' });
+    return res.end('payload terlalu besar\n');
+  }
+
   const chunks = [];
-  req.on('data', c => chunks.push(c));
+  let receivedBytes = 0;
+  let bodyRejected = false;
+  req.on('data', c => {
+    if (bodyRejected) return;
+    receivedBytes += c.length;
+    if (receivedBytes > MAX_AMF_BODY_BYTES) {
+      bodyRejected = true;
+      res.writeHead(413, { 'Content-Type': 'text/plain' });
+      res.end('payload terlalu besar\n');
+      return;
+    }
+    chunks.push(c);
+  });
   req.on('end', () => {
+   if (bodyRejected) return;
    // Seluruh pemrosesan dibungkus supaya server TIDAK PERNAH diam.
    // decodePacket sudah punya penjaga sendiri, tapi log(), encodePacket(),
    // dan penulisan respons belum. Kalau salah satunya melempar, koneksi
@@ -3074,8 +3114,8 @@ server.on('error', e => {
   log('\n!! SERVER GAGAL: ' + (e && e.stack ? e.stack : String(e)));
 });
 
-server.listen(PORT, '127.0.0.1', () => {
-  log('\n\n### Server jalan di http://127.0.0.1:' + PORT + ' — ' + new Date().toLocaleString());
+server.listen(PORT, HOST, () => {
+  log('\n\n### Server jalan di http://' + HOST + ':' + PORT + ' — ' + new Date().toLocaleString());
   log('### folder aset : ' + WEB_ROOT);
 
   if (!fs.existsSync(WEB_ROOT)) {
