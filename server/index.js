@@ -21,6 +21,7 @@ const HARGA = require('./harga');   // id -> [gold, crystal]
 const PORT = Number(process.env.PORT || 8080);
 const HOST = process.env.HOST || '127.0.0.1';
 const DATA_DIR = path.resolve(process.env.NINJASAGA_DATA_DIR || __dirname);
+const MAX_AMF_BODY_BYTES = Number(process.env.MAX_AMF_BODY_BYTES || 8 * 1024 * 1024);
 fs.mkdirSync(DATA_DIR, { recursive: true });
 const LOG = path.join(DATA_DIR, 'amf-log.txt');
 
@@ -2823,11 +2824,15 @@ const TANPA_CACHE = {
 
 function serveStatic(req, res) {
   const urlPath = decodeURIComponent(req.url.split('?')[0]);
-  const safe = path.normalize(urlPath).replace(/^([/\\])+/, '');
-  const full = path.join(WEB_ROOT, safe);
+  const safe = path.normalize(urlPath).replace(/^([/\\\\])+/, '');
+  const full = path.resolve(WEB_ROOT, safe);
+  const relative = path.relative(WEB_ROOT, full);
 
-  // jangan biarkan keluar dari WEB_ROOT
-  if (!full.startsWith(WEB_ROOT)) { res.writeHead(403); return res.end(); }
+  // Jangan izinkan path traversal, termasuk sibling yang hanya berbagi prefix.
+  if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) {
+    res.writeHead(403);
+    return res.end();
+  }
 
   if (fs.existsSync(full) && fs.statSync(full).isFile()) {
     const data = fs.readFileSync(full);
@@ -3027,9 +3032,28 @@ const server = http.createServer((req, res) => {
       return;
     }
   }
+  const declaredLength = Number(req.headers['content-length'] || 0);
+  if (declaredLength > MAX_AMF_BODY_BYTES) {
+    res.writeHead(413, { 'Content-Type': 'text/plain' });
+    return res.end('payload terlalu besar\\n');
+  }
+
   const chunks = [];
-  req.on('data', c => chunks.push(c));
+  let receivedBytes = 0;
+  let bodyRejected = false;
+  req.on('data', c => {
+    if (bodyRejected) return;
+    receivedBytes += c.length;
+    if (receivedBytes > MAX_AMF_BODY_BYTES) {
+      bodyRejected = true;
+      res.writeHead(413, { 'Content-Type': 'text/plain' });
+      res.end('payload terlalu besar\\n');
+      return;
+    }
+    chunks.push(c);
+  });
   req.on('end', () => {
+   if (bodyRejected) return;
    // Seluruh pemrosesan dibungkus supaya server TIDAK PERNAH diam.
    // decodePacket sudah punya penjaga sendiri, tapi log(), encodePacket(),
    // dan penulisan respons belum. Kalau salah satunya melempar, koneksi
