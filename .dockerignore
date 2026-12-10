@@ -1,0 +1,11 @@
+.git
+.github
+web/
+**/*.swf
+server/characters.json*
+server/amf-log.txt
+server/aset-hilang.txt
+caddy.exe
+flashplayer_*.exe
+data/
+node_modules/
