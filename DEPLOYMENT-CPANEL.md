@@ -51,12 +51,11 @@ In the Node.js application's environment-variable settings, add:
 
 | Name | Value |
 |---|---|
-| `HOST` | `0.0.0.0` |
 | `NINJASAGA_DATA_DIR` | Absolute path to a private writable directory outside `public_html`, e.g. `/home/CPANEL_USER/ninjasaga-data` |
 | `NINJASAGA_WEB_ROOT` | Absolute path to the repository's `web` directory, e.g. `/home/CPANEL_USER/NinjaSaga/web` |
 | `MAX_AMF_BODY_BYTES` | `8388608` |
 
-Passenger supplies the application port through `PORT`; do not hard-code a port in cPanel. Replace `CPANEL_USER` with the account's actual home-directory name. Create the data directory first and ensure the cPanel account user can write to it. Do not put player saves under `public_html`.
+Passenger supplies the application port through `PORT`; do not set `PORT` manually. Leave `HOST` unset so the server uses its loopback default (`127.0.0.1`), matching cPanel's documented Passenger setup. Replace `CPANEL_USER` with the account's actual home-directory name. Create the data directory first and ensure the cPanel account user can write to it. Do not put player saves under `public_html`.
 
 After setting variables, save the app configuration and use **Restart** in cPanel.
 
