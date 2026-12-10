@@ -2824,7 +2824,7 @@ const TANPA_CACHE = {
 
 function serveStatic(req, res) {
   const urlPath = decodeURIComponent(req.url.split('?')[0]);
-  const safe = path.normalize(urlPath).replace(/^([/\\\\])+/, '');
+  const safe = path.normalize(urlPath).replace(/^([/\\])+/, '');
   const full = path.resolve(WEB_ROOT, safe);
   const relative = path.relative(WEB_ROOT, full);
 
@@ -3035,7 +3035,7 @@ const server = http.createServer((req, res) => {
   const declaredLength = Number(req.headers['content-length'] || 0);
   if (declaredLength > MAX_AMF_BODY_BYTES) {
     res.writeHead(413, { 'Content-Type': 'text/plain' });
-    return res.end('payload terlalu besar\\n');
+    return res.end('payload terlalu besar\n');
   }
 
   const chunks = [];
@@ -3047,7 +3047,7 @@ const server = http.createServer((req, res) => {
     if (receivedBytes > MAX_AMF_BODY_BYTES) {
       bodyRejected = true;
       res.writeHead(413, { 'Content-Type': 'text/plain' });
-      res.end('payload terlalu besar\\n');
+      res.end('payload terlalu besar\n');
       return;
     }
     chunks.push(c);
