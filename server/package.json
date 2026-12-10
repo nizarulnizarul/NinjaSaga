@@ -3,9 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "description": "Private Ninja Saga test server",
-  "main": "passenger.js",
+  "main": "app.js",
   "scripts": {
-    "start": "node passenger.js"
+    "start": "node app.js"
   },
   "engines": {
     "node": "22.x"
