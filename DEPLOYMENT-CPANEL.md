@@ -12,26 +12,54 @@ This is a small, restricted test deployment. It is not a public multiplayer rele
 - The README documents three legacy client hostnames: `ninjasaga.cc`, `cdn.ninjasaga.cc`, and `amf.ninjasaga.cc`. Your supplied hostname `ninja.riekiecdr.my.id` is a different domain and cannot receive traffic addressed to those names merely by mapping it in cPanel. The game client must either be modified so its static/CDN and AMF service URLs use your new hostname, or those old hostnames must be controlled by you and routed correctly. Do not assume cPanel's single application mapping changes hard-coded URLs inside the Flash client. Starter does not include a domain; GRIV sells domain registration separately. You can use a domain you already own and create a dedicated subdomain for the app. Before the game client can log in, all three service hostnames must reach this same Node application, or the compiled Flash client must be reconfigured for your chosen hostname. A single Passenger application URL does not automatically guarantee that three unrelated hostnames will route to it. Confirm this with GRIV support before committing to a domain or DNS changes. The current `web/crossdomain.xml` is permissive (`domain="*"`); restrict it to the actual tester/client origins once the final hostnames are decided.
 - Only deploy/serve game files that you have the right to use and distribute to your invited testers.
 
-## Repository layout
+## Install files for the cPanel app already created
 
-Keep the original relative layout. Clone/upload the repository in a directory outside `public_html`, for example:
+The supplied cPanel screenshots show that the Passenger application already exists:
+
+- Home directory: `/home/riekiecd`
+- Passenger application root: `/home/riekiecd/server`
+- Passenger startup file: `app.js`
+- Application hostname: `ninja.riekiecdr.my.id`
+- Separate domain document-root folder: `/home/riekiecd/ninja.riekiecdr.my.id`
+
+Keep the application root outside the domain's public document root. Do not put game saves or server source code in `public_html` or the `ninja.riekiecdr.my.id` document-root folder.
+
+The cleanest staging layout for this existing cPanel setup is:
 
 ```
-~/NinjaSaga/
-  server/
-    index.js
+/home/riekiecd/
+  NinjaSaga/                 # shallow clone of this repository branch
+    web/                     # game client and static assets
+    server/                  # source copy from GitHub
+  server/                    # existing Passenger app root
     app.js
-    package.json
+    index.js
     amf.js
+    stub.js
     chardata.js
-    ...
-  web/
-    ninja_saga.swf
-    crossdomain.xml
-    cdn/swf/latest/...
+    assetclone.js
+    harga.js
+    petdata.js
+    bloodlinedata.js
+    package.json
+  ninjasaga-data/            # private, writable character storage
+  ninja.riekiecdr.my.id/     # domain document root; keep separate
 ```
 
-The app serves static files from `web/` and AMF POST requests from the same Node process.
+If **cPanel → Terminal** is available, run the following as your cPanel user. It clones only the staging branch, leaves the existing Passenger root and domain mapping in place, and copies only the runtime files the server imports. It deliberately does not copy the repository's `characters.json` or log files into the live data directory.
+
+```sh
+cd /home/riekiecd
+git clone --depth 1 --branch online-test-prep https://github.com/nizarulnizarul/NinjaSaga.git NinjaSaga
+mkdir -p /home/riekiecd/ninjasaga-data
+cp /home/riekiecd/NinjaSaga/server/{app.js,index.js,amf.js,stub.js,chardata.js,assetclone.js,harga.js,petdata.js,bloodlinedata.js,package.json} /home/riekiecd/server/
+```
+
+If the `NinjaSaga` directory already exists, do not run `git clone` again into it. First inspect its contents and update it deliberately. The copy command replaces the cPanel-generated `app.js` placeholder and installs the server runtime files, while leaving Passenger's `public/` and `tmp/` folders alone.
+
+The repository's `web/` directory is about 604 MiB across roughly 8,020 files. GRIV Starter lists 10 GB storage, so it fits the listed disk allowance, but the initial Git clone may take some time and account I/O is shared. Monitor cPanel resource usage.
+
+The app serves static files from `NinjaSaga/web/` and AMF POST requests from the Passenger application root.
 
 ## Create the cPanel Node.js application
 
@@ -51,11 +79,11 @@ In the Node.js application's environment-variable settings, add:
 
 | Name | Value |
 |---|---|
-| `NINJASAGA_DATA_DIR` | Absolute path to a private writable directory outside `public_html`, e.g. `/home/CPANEL_USER/ninjasaga-data` |
-| `NINJASAGA_WEB_ROOT` | Absolute path to the repository's `web` directory, e.g. `/home/CPANEL_USER/NinjaSaga/web` |
+| `NINJASAGA_DATA_DIR` | `/home/riekiecd/ninjasaga-data` |
+| `NINJASAGA_WEB_ROOT` | `/home/riekiecd/NinjaSaga/web` |
 | `MAX_AMF_BODY_BYTES` | `8388608` |
 
-Passenger supplies the application port through `PORT`; do not set `PORT` manually. Leave `HOST` unset so the server uses its loopback default (`127.0.0.1`), matching cPanel's documented Passenger setup. Replace `CPANEL_USER` with the account's actual home-directory name. Create the data directory first and ensure the cPanel account user can write to it. Do not put player saves under `public_html`.
+Passenger supplies the application port through `PORT`; do not set `PORT` manually. Leave `HOST` unset so the server uses its loopback default (`127.0.0.1`), matching cPanel's documented Passenger setup. These paths match the screenshots supplied for the account. Create the data directory first and ensure the cPanel account user can write to it. Do not put player saves under `public_html`.
 
 After setting variables, save the app configuration and use **Restart** in cPanel.
 
