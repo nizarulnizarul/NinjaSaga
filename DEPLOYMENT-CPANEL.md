@@ -104,9 +104,30 @@ Passenger supplies the application port through `PORT`; do not set `PORT` manual
 
 After setting variables, save the app configuration and use **Restart** in cPanel.
 
+## Browser launcher (Ruffle)
+
+The branch includes `web/index.html`, a responsive private test launcher that embeds `ninja_saga.swf` through the official Ruffle 0.8.0 web package. The Node static-file handler now maps `GET /` to `web/index.html`.
+
+When deploying this revision to the existing cPanel layout, update these two files in the Passenger root tree:
+
+- `/home/riekiecd/server/index.js` from repository `server/index.js`
+- `/home/riekiecd/server/web/index.html` from repository `web/index.html`
+
+Keep `Application Root = server` and `Startup file = app.js`. The root `app.js` must continue to contain `require('./index.js');`.
+
+The launcher displays a private-test warning and checks `/healthz`. It loads the SWF from the same hostname with the local test parameters. This does not rewrite the legacy service endpoints compiled into the SWF; see the routing blocker below.
+
+Ruffle supports ActionScript 3, but it is still evolving. An open Ruffle issue reports an AVM2 `NetConnection` AMF3 remoting encoding problem. The game may render but fail at login or later service calls; test it in the browser and inspect the server AMF log before concluding that login works.
+
 ## Test the application
 
-Visit:
+First open the launcher:
+
+```text
+https://ninja.riekiecdr.my.id/
+```
+
+Then check the Node health endpoint:
 
 ```text
 https://ninja.riekiecdr.my.id/healthz
