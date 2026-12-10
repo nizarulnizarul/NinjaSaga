@@ -2823,7 +2823,8 @@ const TANPA_CACHE = {
 };
 
 function serveStatic(req, res) {
-  const urlPath = decodeURIComponent(req.url.split('?')[0]);
+  const requestedPath = decodeURIComponent(req.url.split('?')[0]);
+  const urlPath = requestedPath === '/' ? '/index.html' : requestedPath;
   const safe = path.normalize(urlPath).replace(/^([/\\])+/, '');
   const full = path.resolve(WEB_ROOT, safe);
   const relative = path.relative(WEB_ROOT, full);
