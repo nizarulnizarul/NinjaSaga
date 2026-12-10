@@ -9,7 +9,7 @@ This is a small, restricted test deployment. It is not a public multiplayer rele
 - GRIV runs Node.js applications through cPanel Application Manager / CloudLinux Passenger. This is not a VPS: do not use Docker, Caddy daemons, root commands, or assume you can run arbitrary background workers.
 - The current game server has a single shared account/session and a process-wide active-character selection. Multiple concurrent players can overwrite one another's state. Use one tester at a time until per-player accounts, authentication, session isolation, and separate persistence are implemented.
 - Shared hosting CPU and RAM are account limits shared with your other websites. The game contains thousands of static assets and can be I/O-heavy. Begin with a single tester and watch resource usage.
-- The README documents three client hostnames: `ninjasaga.cc`, `cdn.ninjasaga.cc`, and `amf.ninjasaga.cc`. Starter does not include a domain; GRIV sells domain registration separately. You can use a domain you already own and create a dedicated subdomain for the app. Before the game client can log in, all three service hostnames must reach this same Node application, or the compiled Flash client must be reconfigured for your chosen hostname. A single Passenger application URL does not automatically guarantee that three unrelated hostnames will route to it. Confirm this with GRIV support before committing to a domain or DNS changes. The current `web/crossdomain.xml` is permissive (`domain="*"`); restrict it to the actual tester/client origins once the final hostnames are decided.
+- The README documents three legacy client hostnames: `ninjasaga.cc`, `cdn.ninjasaga.cc`, and `amf.ninjasaga.cc`. Your supplied hostname `ninja.riekiecdr.my.id` is a different domain and cannot receive traffic addressed to those names merely by mapping it in cPanel. The game client must either be modified so its static/CDN and AMF service URLs use your new hostname, or those old hostnames must be controlled by you and routed correctly. Do not assume cPanel's single application mapping changes hard-coded URLs inside the Flash client. Starter does not include a domain; GRIV sells domain registration separately. You can use a domain you already own and create a dedicated subdomain for the app. Before the game client can log in, all three service hostnames must reach this same Node application, or the compiled Flash client must be reconfigured for your chosen hostname. A single Passenger application URL does not automatically guarantee that three unrelated hostnames will route to it. Confirm this with GRIV support before committing to a domain or DNS changes. The current `web/crossdomain.xml` is permissive (`domain="*"`); restrict it to the actual tester/client origins once the final hostnames are decided.
 - Only deploy/serve game files that you have the right to use and distribute to your invited testers.
 
 ## Repository layout
@@ -40,7 +40,7 @@ The app serves static files from `web/` and AMF POST requests from the same Node
 3. Set the application mode to **Production**.
 4. Set the application root to the repository's `server` directory (for example, `NinjaSaga/server`, relative to your home directory).
 5. Set the startup file to `app.js` (the standard Passenger/CloudLinux startup filename).
-6. Map the application to a dedicated subdomain you control, such as `game.example.com`, at the root path `/`.
+6. Map the application to a dedicated subdomain you control, such as `ninja.riekiecdr.my.id`, at the root path `/`.
 7. Create the application.
 
 The included `server/package.json` uses only Node.js built-in modules, so there are no third-party npm packages to install. If cPanel shows a Run NPM Install action, it is safe to run.
@@ -65,7 +65,7 @@ After setting variables, save the app configuration and use **Restart** in cPane
 Visit:
 
 ```text
-https://game.example.com/healthz
+https://ninja.riekiecdr.my.id/healthz
 ```
 
 Expected response resembles:
@@ -77,6 +77,19 @@ Expected response resembles:
 If `assetsReady` is false, check that `NINJASAGA_WEB_ROOT` points to the directory containing `ninja_saga.swf`.
 
 Then test a static asset URL and inspect the application log. Confirm that the host/domain and client endpoint configuration agree before attempting a Flash login.
+
+## Your selected hostname: `ninja.riekiecdr.my.id`
+
+Use `ninja.riekiecdr.my.id` as the Passenger application's primary hostname and map it to the application root path `/` in cPanel. The hostname was supplied by the owner, but its live DNS, cPanel mapping, and HTTPS certificate have **not** been verified from this deployment workflow.
+
+Before configuring Passenger:
+
+1. In cPanel, open **Domains** and confirm `ninja.riekiecdr.my.id` is listed and its document root is under your account. If it is not listed, add it as a subdomain/domain only if GRIV allows it for this account.
+2. In the DNS Zone Editor (or the authoritative DNS provider), confirm the hostname's A record points to the IP address shown in GRIV's hosting details. Do not copy an IP address from another website or guess it.
+3. After DNS points to GRIV and has propagated, open **cPanel → SSL/TLS Status** and run AutoSSL (or ask GRIV support to issue the free AutoSSL certificate). Test `https://ninja.riekiecdr.my.id/` before setting the app mapping.
+4. In Setup Node.js App, map the app to `ninja.riekiecdr.my.id` at `/`. After the app is running, test `https://ninja.riekiecdr.my.id/healthz`.
+
+Do not use the old `http://` URL for testing after AutoSSL is active; use HTTPS.
 
 ## Domain routing blocker to resolve before inviting testers
 
