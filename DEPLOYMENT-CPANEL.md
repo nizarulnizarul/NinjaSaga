@@ -9,7 +9,7 @@ This is a small, restricted test deployment. It is not a public multiplayer rele
 - GRIV runs Node.js applications through cPanel Application Manager / CloudLinux Passenger. This is not a VPS: do not use Docker, Caddy daemons, root commands, or assume you can run arbitrary background workers.
 - The current game server has a single shared account/session and a process-wide active-character selection. Multiple concurrent players can overwrite one another's state. Use one tester at a time until per-player accounts, authentication, session isolation, and separate persistence are implemented.
 - Shared hosting CPU and RAM are account limits shared with your other websites. The game contains thousands of static assets and can be I/O-heavy. Begin with a single tester and watch resource usage.
-- The client configuration documented in the main README uses `ninjasaga.cc`, `cdn.ninjasaga.cc`, and `amf.ninjasaga.cc`. For public access, you need a domain you control and must verify/reconfigure the Flash client's endpoints and cross-domain policy to use your own hostnames. Do not assume uploading the server alone makes the original hard-coded hostnames point to your account.
+- The README documents three client hostnames: `ninjasaga.cc`, `cdn.ninjasaga.cc`, and `amf.ninjasaga.cc`. Starter does not include a domain; GRIV sells domain registration separately. You can use a domain you already own and create a dedicated subdomain for the app. Before the game client can log in, all three service hostnames must reach this same Node application, or the compiled Flash client must be reconfigured for your chosen hostname. A single Passenger application URL does not automatically guarantee that three unrelated hostnames will route to it. Confirm this with GRIV support before committing to a domain or DNS changes. The current `web/crossdomain.xml` is permissive (`domain="*"`); restrict it to the actual tester/client origins once the final hostnames are decided.
 - Only deploy/serve game files that you have the right to use and distribute to your invited testers.
 
 ## Repository layout
@@ -35,11 +35,11 @@ The app serves static files from `web/` and AMF POST requests from the same Node
 
 ## Create the cPanel Node.js application
 
-1. Open **cPanel → Setup Node.js App** (sometimes named **Application Manager**).
+1. Open **cPanel → Software → Setup Node.js App**. GRIV describes Node.js Selector / Passenger on its Starter plan. If the menu is missing, ask GRIV to confirm Node.js Selector is enabled for your account.
 2. Create an application and select **Node.js 22**.
 3. Set the application mode to **Production**.
-4. Set the application root to the repository's `server` directory (for example, `NinjaSaga/server`).
-5. Set the startup file to `passenger.js`.
+4. Set the application root to the repository's `server` directory (for example, `NinjaSaga/server`, relative to your home directory).
+5. Set the startup file to `app.js` (the standard Passenger/CloudLinux startup filename).
 6. Map the application to a dedicated subdomain you control, such as `game.example.com`, at the root path `/`.
 7. Create the application.
 
@@ -83,6 +83,12 @@ Then test a static asset URL and inspect the application log. Confirm that the h
 The original README describes three legacy hostnames: `ninjasaga.cc`, `cdn.ninjasaga.cc`, and `amf.ninjasaga.cc`. On shared hosting, do not assume all three can be mapped to a single Passenger application automatically. Ask GRIV support whether one Node.js application can be reached through multiple subdomains/aliases on your plan. If not, the client endpoints need a supported rewrite/proxy arrangement or a client-side configuration change to a domain you own.
 
 The repository's `web/crossdomain.xml` currently allows cross-domain access broadly. Restrict it to the hostnames you control before wider testing.
+
+## GRIV routing confirmation
+
+Before choosing/registering a domain for the complete game, ask GRIV support:
+
+> I have the Starter plan and want to run a Node.js 22 Passenger application from cPanel. The NinjaSaga client needs three hostnames (`ninjasaga.cc`, `cdn.ninjasaga.cc`, and `amf.ninjasaga.cc`) to route to one Node.js application. Can your shared hosting route multiple subdomains/aliases to the same CloudLinux Passenger app, including HTTPS, or should I use one hostname and change the Flash client's hard-coded service URLs? Can you confirm Node.js Selector is enabled for my account?
 
 ## Testing boundary
 
