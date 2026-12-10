@@ -1,0 +1,10 @@
+# Restricted staging only.
+# Requests are accepted from the Tailscale CGNAT range and localhost.
+# Keep this gateway private; do not remove the remote_ip allowlist.
+cdn.ninjasaga.cc, amf.ninjasaga.cc, ninjasaga.cc, www.ninjasaga.cc, localhost {
+    @blocked not remote_ip 100.64.0.0/10 127.0.0.1 ::1
+    respond @blocked "Private Ninja Saga test server" 403
+
+    tls internal
+    reverse_proxy 127.0.0.1:8080
+}
