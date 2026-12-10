@@ -1,0 +1,13 @@
+{
+  "name": "ninja-saga-private-server-cpanel",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Private NinjaSaga cPanel Passenger entrypoint",
+  "main": "app.js",
+  "scripts": {
+    "start": "node app.js"
+  },
+  "engines": {
+    "node": "24.x"
+  }
+}
