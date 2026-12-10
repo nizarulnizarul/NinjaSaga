@@ -1,6 +1,6 @@
 # Deploy NinjaSaga on GRIV cPanel Node.js Hosting
 
-This guide targets GRIV plans that include **Node.js 22 / CloudLinux Passenger**: Expert, Starter, Medium, and Advance. Student and Competent do not list Node.js support. Confirm the active service package in My GRIV CLOUD before proceeding.
+This guide targets GRIV plans that include **Node.js 24 / CloudLinux Passenger**: Expert, Starter, Medium, and Advance. Student and Competent do not list Node.js support. Confirm the active service package in My GRIV CLOUD before proceeding.
 
 This is a small, restricted test deployment. It is not a public multiplayer release.
 
@@ -36,7 +36,7 @@ The app serves static files from `web/` and AMF POST requests from the same Node
 ## Create the cPanel Node.js application
 
 1. Open **cPanel → Software → Setup Node.js App**. GRIV describes Node.js Selector / Passenger on its Starter plan. If the menu is missing, ask GRIV to confirm Node.js Selector is enabled for your account.
-2. Create an application and select **Node.js 22**.
+2. Create an application and select **Node.js 24**.
 3. Set the application mode to **Production**.
 4. Set the application root to the repository's `server` directory (for example, `NinjaSaga/server`, relative to your home directory).
 5. Set the startup file to `app.js` (the standard Passenger/CloudLinux startup filename).
@@ -100,7 +100,7 @@ The repository's `web/crossdomain.xml` currently allows cross-domain access broa
 
 Before choosing/registering a domain for the complete game, ask GRIV support:
 
-> I have the Starter plan and want to run a Node.js 22 Passenger application from cPanel. The NinjaSaga client needs three hostnames (`ninjasaga.cc`, `cdn.ninjasaga.cc`, and `amf.ninjasaga.cc`) to route to one Node.js application. Can your shared hosting route multiple subdomains/aliases to the same CloudLinux Passenger app, including HTTPS, or should I use one hostname and change the Flash client's hard-coded service URLs? Can you confirm Node.js Selector is enabled for my account?
+> I have the Starter plan and want to run a Node.js 24 Passenger application from cPanel. The NinjaSaga client needs three hostnames (`ninjasaga.cc`, `cdn.ninjasaga.cc`, and `amf.ninjasaga.cc`) to route to one Node.js application. Can your shared hosting route multiple subdomains/aliases to the same CloudLinux Passenger app, including HTTPS, or should I use one hostname and change the Flash client's hard-coded service URLs? Can you confirm Node.js Selector is enabled for my account?
 
 ## Testing boundary
 
