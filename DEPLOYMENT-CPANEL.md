@@ -14,26 +14,27 @@ This is a small, restricted test deployment. It is not a public multiplayer rele
 
 ## Install files for the cPanel app already created
 
-The supplied cPanel screenshots show that the Passenger application already exists:
+The supplied screenshots show that cPanel already created a Passenger environment under:
 
 - Home directory: `/home/riekiecd`
 - Passenger application root: `/home/riekiecd/server`
-- Passenger startup file: `app.js`
+- cPanel-managed virtual environment: `/home/riekiecd/nodevenv/server`
 - Application hostname: `ninja.riekiecdr.my.id`
-- Separate domain document-root folder: `/home/riekiecd/ninja.riekiecdr.my.id`
+- Domain document root: `/home/riekiecd/ninja.riekiecdr.my.id`
 
-Keep the application root outside the domain's public document root. Do not put game saves or server source code in `public_html` or the `ninja.riekiecdr.my.id` document-root folder.
+**Keep the Application Root set to `server`. Do not change it to `server/server`.** cPanel has already created a Node.js virtual environment for the `server` root. Changing the root makes cPanel try to move `/home/riekiecd/nodevenv/server`, which may fail with a "Cannot move a directory" error.
 
-The cleanest staging layout for this existing cPanel setup is:
+The extracted archive gives this layout:
 
 ```
-/home/riekiecd/
-  NinjaSaga/                 # shallow clone of this repository branch
-    web/                     # game client and static assets
-    server/                  # source copy from GitHub
-  server/                    # existing Passenger app root
-    app.js
+/home/riekiecd/server/       # Passenger application root
+  app.js                     # replace the cPanel sample with the root wrapper
+  package.json               # root package manifest
+  web/                       # static game assets
+  server/                    # actual NinjaSaga Node.js source
     index.js
+    app.js                   # source entrypoint (not the Passenger startup)
+    package.json
     amf.js
     stub.js
     chardata.js
@@ -41,37 +42,53 @@ The cleanest staging layout for this existing cPanel setup is:
     harga.js
     petdata.js
     bloodlinedata.js
-    package.json
-  ninjasaga-data/            # private, writable character storage
-  ninja.riekiecdr.my.id/     # domain document root; keep separate
+  public/                    # cPanel/Passenger folder; leave intact
+  tmp/                       # cPanel/Passenger folder; leave intact
+/home/riekiecd/ninjasaga-data/ # private save directory
+/home/riekiecd/ninja.riekiecdr.my.id/ # separate domain document root
 ```
 
-If **cPanel → Terminal** is available, run the following as your cPanel user. It clones only the staging branch, leaves the existing Passenger root and domain mapping in place, and copies only the runtime files the server imports. It deliberately does not copy the repository's `characters.json` or log files into the live data directory.
+The repository root now includes the Passenger wrapper `app.js` and root `package.json`. In the already-extracted copy, edit `/home/riekiecd/server/app.js` and replace its current cPanel sample content with:
+
+```js
+'use strict';
+require('./server/index.js');
+```
+
+Create `/home/riekiecd/server/package.json` with this content if it does not exist:
+
+```json
+{
+  "name": "ninja-saga-private-server-cpanel",
+  "version": "1.0.0",
+  "private": true,
+  "main": "app.js",
+  "scripts": { "start": "node app.js" },
+  "engines": { "node": "24.x" }
+}
+```
+
+This root wrapper starts the actual server at `/home/riekiecd/server/server/index.js`. That source file resolves the web assets to `/home/riekiecd/server/web`, matching the folder shown in your screenshots. Keep the nested source files under `server/server/`.
+
+Create the private data directory:
 
 ```sh
-cd /home/riekiecd
-git clone --depth 1 --branch online-test-prep https://github.com/nizarulnizarul/NinjaSaga.git NinjaSaga
 mkdir -p /home/riekiecd/ninjasaga-data
-cp /home/riekiecd/NinjaSaga/server/{app.js,index.js,amf.js,stub.js,chardata.js,assetclone.js,harga.js,petdata.js,bloodlinedata.js,package.json} /home/riekiecd/server/
 ```
 
-If the `NinjaSaga` directory already exists, do not run `git clone` again into it. First inspect its contents and update it deliberately. The copy command replaces the cPanel-generated `app.js` placeholder and installs the server runtime files, while leaving Passenger's `public/` and `tmp/` folders alone.
-
-The repository's `web/` directory is about 604 MiB across roughly 8,020 files. GRIV Starter lists 10 GB storage, so it fits the listed disk allowance, but the initial Git clone may take some time and account I/O is shared. Monitor cPanel resource usage.
-
-The app serves static files from `NinjaSaga/web/` and AMF POST requests from the Passenger application root.
+Do not copy the repository's sample `characters.json` or log files into the private data directory.
 
 ## Create the cPanel Node.js application
 
 1. Open **cPanel → Software → Setup Node.js App**. GRIV describes Node.js Selector / Passenger on its Starter plan. If the menu is missing, ask GRIV to confirm Node.js Selector is enabled for your account.
 2. Create an application and select **Node.js 24**.
 3. Set the application mode to **Production**.
-4. Set the application root to the repository's `server` directory (for example, `NinjaSaga/server`, relative to your home directory).
-5. Set the startup file to `app.js` (the standard Passenger/CloudLinux startup filename).
+4. Set the application root to `server` (relative to the home directory). Keep this root stable because cPanel binds its Node.js virtual environment to it.
+5. Set the startup file to `app.js` (the root wrapper that requires `./server/index.js`).
 6. Map the application to a dedicated subdomain you control, such as `ninja.riekiecdr.my.id`, at the root path `/`.
 7. Create the application.
 
-The included `server/package.json` uses only Node.js built-in modules, so there are no third-party npm packages to install. If cPanel shows a Run NPM Install action, it is safe to run.
+The root `package.json` uses only Node.js built-in modules, so no third-party npm packages need to be installed. The nested `server/package.json` is the source package manifest; Passenger starts from the root wrapper.
 
 ## Environment variables
 
@@ -80,7 +97,7 @@ In the Node.js application's environment-variable settings, add:
 | Name | Value |
 |---|---|
 | `NINJASAGA_DATA_DIR` | `/home/riekiecd/ninjasaga-data` |
-| `NINJASAGA_WEB_ROOT` | `/home/riekiecd/NinjaSaga/web` |
+| `NINJASAGA_WEB_ROOT` | `/home/riekiecd/server/web` |
 | `MAX_AMF_BODY_BYTES` | `8388608` |
 
 Passenger supplies the application port through `PORT`; do not set `PORT` manually. Leave `HOST` unset so the server uses its loopback default (`127.0.0.1`), matching cPanel's documented Passenger setup. These paths match the screenshots supplied for the account. Create the data directory first and ensure the cPanel account user can write to it. Do not put player saves under `public_html`.
