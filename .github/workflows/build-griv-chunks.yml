@@ -1,0 +1,247 @@
+name: Split GRIV Passenger build
+on:
+  push:
+    branches:
+      - build/griv-passenger-v17
+    paths:
+      - .github/workflows/build-griv-chunks.yml
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Assemble Node application source
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/code/ninja-game-server/server
+          cp server/*.js server/*.csv server/characters.json dist/code/ninja-game-server/server/
+          : > dist/code/ninja-game-server/server/amf-log.txt
+          : > dist/code/ninja-game-server/server/aset-hilang.txt
+          rm -f dist/code/ninja-game-server/server/characters.json.bak
+
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('dist/code/ninja-game-server/server/index.js')
+          s=p.read_text(encoding='utf-8')
+          pairs=[
+            ("const PORT = 8080;", "const PORT = Number(process.env.PORT || 8080);"),
+            ("const WEB_ROOT = path.resolve(__dirname, '..', 'web');",
+             "const WEB_ROOT = path.resolve(process.env.WEB_ROOT || path.join(__dirname, '..', 'web'));"),
+            ("server.listen(PORT, '127.0.0.1', () => {", "server.listen(PORT, () => {")
+          ]
+          for a,b in pairs:
+            if a not in s: raise SystemExit('missing patch marker: '+a)
+            s=s.replace(a,b,1)
+          needle="const server = http.createServer((req, res) => {\n  if (req.method !== 'POST') {"
+          repl="""const server = http.createServer((req, res) => {
+            const requestPath = (req.url || '/').split('?')[0];
+            if (req.method === 'GET' && (requestPath === '/healthz' || requestPath === '/api/status')) {
+              const payload = Buffer.from(JSON.stringify({
+                ok: true, service: 'NinjaSaga AMF Gateway', runtime: process.version,
+                assets: fs.existsSync(WEB_ROOT),
+                mainClient: fs.existsSync(path.join(WEB_ROOT, 'ninja_saga.swf'))
+              }));
+              res.writeHead(200, {'Content-Type':'application/json; charset=utf-8',
+                'Content-Length':payload.length, 'Cache-Control':'no-store'});
+              return res.end(payload);
+            }
+            if (req.method !== 'POST') {"""
+          if needle not in s: raise SystemExit('missing HTTP handler marker')
+          p.write_text(s.replace(needle,repl,1),encoding='utf-8')
+          PY
+
+          cat > dist/code/ninja-game-server/app.js <<'EOF'
+          'use strict';
+          require('./server/index.js');
+          EOF
+          cat > dist/code/ninja-game-server/package.json <<'EOF'
+          {
+            "name": "ninja-saga-private-game-server",
+            "version": "1.7.0",
+            "private": true,
+            "main": "app.js",
+            "scripts": {"start":"node app.js","check":"node --check app.js && node --check server/index.js"},
+            "engines": {"node":">=22 <23"}
+          }
+          EOF
+          cat > dist/code/ninja-game-server/DEPLOY-GRIV.md <<'EOF'
+          # GRIV Passenger Node.js 22 app
+          Application root: ninja-game-server (outside public_html)
+          Startup file: app.js
+          Application URL: game.<your-portal-domain>/
+          Run NPM Install, Save and Restart in cPanel > Setup Node.js App.
+          Health endpoint: /healthz
+          The app serves GET resources from web/ and accepts game AMF POST requests.
+          Ruffle on the portal rewrites ninjasaga.cc, cdn.ninjasaga.cc and amf.ninjasaga.cc
+          to this app origin using urlRewriteRules.
+          Character data: server/characters.json
+          Runtime log: server/amf-log.txt
+          This build disables PVP via the existing server logic (pvp_server_status=0).
+          Only host game assets you are authorized to use.
+          EOF
+
+          (cd dist/code && zip -q -r -1 ../ninja-game-server-code.zip ninja-game-server)
+
+      - name: Split web asset tree into upload-sized archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import shutil, subprocess
+          root=Path('web')
+          out=Path('dist/chunks')
+          out.mkdir(parents=True,exist_ok=True)
+          target=48*1024*1024
+          files=sorted(p for p in root.rglob('*') if p.is_file())
+          chunks=[]; current=[]; size=0
+          for p in files:
+            n=p.stat().st_size
+            if current and size+n>target:
+              chunks.append(current); current=[]; size=0
+            current.append(p); size+=n
+          if current: chunks.append(current)
+          print(f'{len(files)} asset files -> {len(chunks)} chunks')
+          for i,items in enumerate(chunks,1):
+            stage=Path(f'/tmp/ninja-web-{i:02d}')
+            if stage.exists(): shutil.rmtree(stage)
+            (stage/'web').mkdir(parents=True)
+            for p in items:
+              dest=stage/'web'/p.relative_to(root)
+              dest.parent.mkdir(parents=True,exist_ok=True)
+              shutil.copy2(p,dest)
+            zip_path=out/f'web-{i:02d}.zip'
+            subprocess.run(['zip','-q','-r','-1',str(zip_path),'web'],cwd=stage,check=True)
+            print(zip_path,zip_path.stat().st_size)
+          (out/'chunk-count.txt').write_text(str(len(chunks)),encoding='utf-8')
+          PY
+          cp dist/chunks/web-*.zip dist/
+          cat dist/chunks/chunk-count.txt
+
+      - name: Validate source app
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist/code/ninja-game-server
+          for f in server/*.js app.js; do node --check "$f"; done
+          test -s server/characters.json
+          grep -q "process.env.PORT" server/index.js
+          grep -q "server.listen(PORT, () =>" server/index.js
+
+      - name: Upload Node source
+        uses: actions/upload-artifact@v4
+        with:
+          name: nsgame-code
+          path: dist/ninja-game-server-code.zip
+          retention-days: 1
+
+      - name: Upload web chunk 01
+        uses: actions/upload-artifact@v4
+        with:
+          name: nsgame-web-01
+          path: dist/web-01.zip
+          retention-days: 1
+      - name: Upload web chunk 02
+        uses: actions/upload-artifact@v4
+        with:
+          name: nsgame-web-02
+          path: dist/web-02.zip
+          retention-days: 1
+      - name: Upload web chunk 03
+        uses: actions/upload-artifact@v4
+        with:
+          name: nsgame-web-03
+          path: dist/web-03.zip
+          retention-days: 1
+      - name: Upload web chunk 04
+        uses: actions/upload-artifact@v4
+        with:
+          name: nsgame-web-04
+          path: dist/web-04.zip
+          retention-days: 1
+      - name: Upload web chunk 05
+        uses: actions/upload-artifact@v4
+        with:
+          name: nsgame-web-05
+          path: dist/web-05.zip
+          retention-days: 1
+      - name: Upload web chunk 06
+        uses: actions/upload-artifact@v4
+        with:
+          name: nsgame-web-06
+          path: dist/web-06.zip
+          retention-days: 1
+      - name: Upload web chunk 07
+        uses: actions/upload-artifact@v4
+        with:
+          name: nsgame-web-07
+          path: dist/web-07.zip
+          retention-days: 1
+      - name: Upload web chunk 08
+        uses: actions/upload-artifact@v4
+        with:
+          name: nsgame-web-08
+          path: dist/web-08.zip
+          retention-days: 1
+      - name: Upload web chunk 09
+        uses: actions/upload-artifact@v4
+        with:
+          name: nsgame-web-09
+          path: dist/web-09.zip
+          retention-days: 1
+      - name: Upload web chunk 10
+        uses: actions/upload-artifact@v4
+        with:
+          name: nsgame-web-10
+          path: dist/web-10.zip
+          retention-days: 1
+      - name: Upload web chunk 11
+        uses: actions/upload-artifact@v4
+        with:
+          name: nsgame-web-11
+          path: dist/web-11.zip
+          retention-days: 1
+      - name: Upload web chunk 12
+        uses: actions/upload-artifact@v4
+        with:
+          name: nsgame-web-12
+          path: dist/web-12.zip
+          retention-days: 1
+      - name: Upload web chunk 13
+        uses: actions/upload-artifact@v4
+        with:
+          name: nsgame-web-13
+          path: dist/web-13.zip
+          retention-days: 1
+      - name: Upload web chunk 14
+        uses: actions/upload-artifact@v4
+        with:
+          name: nsgame-web-14
+          path: dist/web-14.zip
+          retention-days: 1
+      - name: Upload web chunk 15
+        uses: actions/upload-artifact@v4
+        with:
+          name: nsgame-web-15
+          path: dist/web-15.zip
+          retention-days: 1
+      - name: Upload web chunk 16
+        uses: actions/upload-artifact@v4
+        with:
+          name: nsgame-web-16
+          path: dist/web-16.zip
+          retention-days: 1
+      - name: Upload web chunk 17
+        uses: actions/upload-artifact@v4
+        with:
+          name: nsgame-web-17
+          path: dist/web-17.zip
+          retention-days: 1
