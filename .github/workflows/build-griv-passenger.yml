@@ -1,0 +1,221 @@
+name: Build GRIV Passenger package
+on:
+  push:
+    branches:
+      - build/griv-passenger-v17
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Assemble Passenger app
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/ninja-game-server
+          cp -a server dist/ninja-game-server/server
+          cp -a web dist/ninja-game-server/web
+
+          # Runtime logs from a development machine must not be deployed.
+          rm -f dist/ninja-game-server/server/amf-log.txt
+          : > dist/ninja-game-server/server/amf-log.txt
+          rm -f dist/ninja-game-server/server/aset-hilang.txt
+          : > dist/ninja-game-server/server/aset-hilang.txt
+
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("dist/ninja-game-server/server/index.js")
+          s = p.read_text(encoding="utf-8")
+          replacements = [
+              ("const PORT = 8080;", "const PORT = Number(process.env.PORT || 8080);"),
+              ("const WEB_ROOT = path.resolve(__dirname, '..', 'web');",
+               "const WEB_ROOT = path.resolve(process.env.WEB_ROOT || path.join(__dirname, '..', 'web'));"),
+              ("server.listen(PORT, '127.0.0.1', () => {",
+               "server.listen(PORT, () => {"),
+          ]
+          for old, new in replacements:
+              if old not in s:
+                  raise SystemExit("Expected source marker missing: " + old)
+              s = s.replace(old, new, 1)
+
+          needle = "const server = http.createServer((req, res) => {\n  if (req.method !== 'POST') {"
+          insert = """const server = http.createServer((req, res) => {
+            const requestPath = (req.url || '/').split('?')[0];
+            if (req.method === 'GET' && (requestPath === '/healthz' || requestPath === '/api/status')) {
+              const payload = Buffer.from(JSON.stringify({
+                ok: true,
+                service: 'NinjaSaga AMF Gateway',
+                runtime: process.version,
+                assets: fs.existsSync(WEB_ROOT),
+                mainClient: fs.existsSync(path.join(WEB_ROOT, 'ninja_saga.swf'))
+              }));
+              res.writeHead(200, {
+                'Content-Type': 'application/json; charset=utf-8',
+                'Content-Length': payload.length,
+                'Cache-Control': 'no-store'
+              });
+              return res.end(payload);
+            }
+            if (req.method !== 'POST') {"""
+          if needle not in s:
+              raise SystemExit("Could not locate HTTP server handler for health route")
+          s = s.replace(needle, insert, 1)
+          p.write_text(s, encoding="utf-8")
+          PY
+
+          cat > dist/ninja-game-server/app.js <<'EOF'
+          'use strict';
+          // cPanel Passenger entry point. The AMF gateway reads process.env.PORT.
+          require('./server/index.js');
+          EOF
+
+          cat > dist/ninja-game-server/package.json <<'EOF'
+          {
+            "name": "ninja-saga-private-game-server",
+            "version": "1.7.0",
+            "private": true,
+            "description": "Passenger-ready Node.js AMF gateway for the NinjaSaga repository",
+            "main": "app.js",
+            "scripts": {
+              "start": "node app.js",
+              "check": "node --check app.js && node --check server/index.js && node --check server/amf.js"
+            },
+            "engines": {
+              "node": ">=22 <23"
+            }
+          }
+          EOF
+
+          cat > dist/ninja-game-server/DEPLOY-GRIV.md <<'EOF'
+          # NinjaSaga Game Server — GRIV Passenger build
+
+          This app is adapted from the nizarulnizarul/NinjaSaga repository for
+          cPanel CloudLinux Node.js 22 / Passenger. It does not use Caddy or local
+          hosts entries. The app serves the web/ directory and handles AMF POST
+          requests through one Node process.
+
+          ## cPanel setup
+
+          1. Create a subdomain such as game.ninja3.riekiecdr.my.id.
+          2. In cPanel > Setup Node.js App, create an application:
+             - Node.js version: 22
+             - Application mode: Production
+             - Application root: ninja-game-server (outside public_html)
+             - Application URL: the game. subdomain at /
+             - Startup file: app.js
+          3. Run NPM Install (there are no third-party npm dependencies).
+          4. Save/restart the application.
+          5. Open https://game.ninja3.riekiecdr.my.id/healthz.
+             It must return JSON with ok: true and mainClient: true.
+
+          ## Portal/Ruffle URL rewriting
+
+          Point the portal game server origin to this subdomain. Ruffle's
+          urlRewriteRules must rewrite requests for:
+          - https://ninjasaga.cc
+          - https://www.ninjasaga.cc
+          - https://cdn.ninjasaga.cc
+          - https://amf.ninjasaga.cc
+
+          to this application origin. This makes the browser send the game's
+          static requests and AMF POST requests to the same Passenger app.
+          The Ruffle urlRewriteRules feature is documented here:
+          https://ruffle.rs/js-docs/master/interfaces/Config.BaseLoadOptions.html
+
+          ## Persistence and limits
+
+          Character data is stored in server/characters.json; logs are written
+          to server/amf-log.txt. Back up both before replacing/updating files.
+          Passenger shared hosting does not provide root access or guarantee
+          persistent WebSocket workers. This build returns pvp_server_status: 0
+          in the original server logic; PvP/multiplayer remains disabled.
+
+          This is a personal/private server project. The original game assets
+          remain the property of their respective rights holders. Only host
+          client/assets you are authorized to use. Do not publish HAR files
+          or session tokens.
+          EOF
+
+      - name: Syntax-check server source
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist/ninja-game-server
+          node --check app.js
+          for f in server/*.js; do node --check "$f"; done
+          test -s web/ninja_saga.swf
+          test -d web/cdn/swf/latest/swf
+          node - <<'NODE'
+          const fs = require('fs');
+          const swf = fs.readFileSync('web/ninja_saga.swf');
+          if (swf.length < 8) throw new Error('Main SWF too small');
+          const sig = swf.subarray(0,3).toString('ascii');
+          if (!['FWS','CWS','ZWS'].includes(sig)) throw new Error('Invalid main SWF signature: '+sig);
+          console.log('Main SWF:', sig, swf.length, 'bytes');
+          NODE
+
+      - name: Smoke-test Passenger entry point
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist/ninja-game-server
+          PORT=18765 node app.js > /tmp/ninja-game-server.log 2>&1 &
+          PID=$!
+          trap 'kill "$PID" 2>/dev/null || true' EXIT
+          for i in $(seq 1 25); do
+            if curl -fsS http://127.0.0.1:18765/healthz > /tmp/health.json; then break; fi
+            sleep 1
+          done
+          cat /tmp/health.json
+          grep -q '"ok":true' /tmp/health.json
+          grep -q '"mainClient":true' /tmp/health.json
+          curl -fsSI http://127.0.0.1:18765/ninja_saga.swf | head -n 1
+
+      - name: Write build manifest
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, pathlib
+          root=pathlib.Path('dist/ninja-game-server')
+          files=[p for p in root.rglob('*') if p.is_file()]
+          total=sum(p.stat().st_size for p in files)
+          manifest={
+            "version":"1.7.0-griv-passenger",
+            "source_repository":"https://github.com/nizarulnizarul/NinjaSaga",
+            "node_runtime":"22",
+            "file_count":len(files),
+            "total_bytes":total,
+            "main_swf_bytes":(root/'web/ninja_saga.swf').stat().st_size,
+            "web_asset_files":sum(1 for p in (root/'web').rglob('*') if p.is_file())
+          }
+          (root/'BUILD-MANIFEST.json').write_text(json.dumps(manifest,indent=2),encoding='utf-8')
+          print(json.dumps(manifest,indent=2))
+          PY
+
+      - name: Package full game server
+        shell: bash
+        run: |
+          cd dist
+          zip -q -r -1 ninja-game-server-griv-v1.7.zip ninja-game-server
+          ls -lh ninja-game-server-griv-v1.7.zip
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ninja-game-server-griv-v1.7
+          path: dist/ninja-game-server-griv-v1.7.zip
+          if-no-files-found: error
+          retention-days: 1
