@@ -118,7 +118,7 @@ jobs:
               dest=stage/'web'/p.relative_to(root)
               dest.parent.mkdir(parents=True,exist_ok=True)
               shutil.copy2(p,dest)
-            zip_path=out/f'web-{i:02d}.zip'
+            zip_path=out.resolve()/f'web-{i:02d}.zip'
             subprocess.run(['zip','-q','-r','-1',str(zip_path),'web'],cwd=stage,check=True)
             print(zip_path,zip_path.stat().st_size)
           (out/'chunk-count.txt').write_text(str(len(chunks)),encoding='utf-8')
